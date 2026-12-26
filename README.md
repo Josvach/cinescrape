@@ -16,6 +16,10 @@ GitHub Pages. Na telefonu se dá dát „Přidat na plochu" a chová se jako app
   k zítřku, takže pravá část grafu je předprodej, ne odhad
 - **Křivka nabíhání prodeje** ve stylu Social Blade
 - **Naplnění sálů**, nejplnější projekce, srovnání sítí, kin a formátů
+- **Předpremiéry a speciální projekce** sál po sále — i ty, které jsou až za pár
+  týdnů a do týdenních čísel se nedostanou. Sítě je nijak neoznačují, takže se
+  poznají podle tvaru: nejvýš 15 projekcí ve 3 dnech, nebo pár projekcí před
+  dnem, kdy film nastoupí naplno (`src/stats/specials.ts`)
 - **Odhad tržeb**
 - **Recenze a články** ke každému filmu z českých médií
 - **Hodnocení ČSFD** v procentech, s odkazem na film

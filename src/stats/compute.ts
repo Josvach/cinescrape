@@ -19,6 +19,7 @@ import { allTimeRanking, latestTotals, runSeries, type AllTimeEntry } from "@/in
 import { CHAIN_LABELS } from "@/lib/format";
 import { pragueDate } from "@/lib/time";
 import { forecast, normalizeRun, originOf, type Forecast } from "./forecast";
+import { findSpecials, type SpecialKind } from "./specials";
 import type {
   Article,
   ForecastSnapshot,
@@ -139,6 +140,20 @@ export type LiveFilm = {
   articles?: Article[];
 };
 
+/** A preview or one-off, with every hall it plays in. */
+export type Special = {
+  filmId: number;
+  title: string;
+  kind: SpecialKind;
+  /** Over the measured halls only, so an unread one does not dilute the fill. */
+  admissions: number;
+  capacity: number;
+  screenings: (Omit<Screening, "film" | "filmId"> & {
+    /** ISO instant of the reading; null when the hall was never read. */
+    measuredAt: string | null;
+  })[];
+};
+
 export type Live = {
   generatedAt: string;
   /** `YYYY-MM-DD` in Prague. */
@@ -147,6 +162,7 @@ export type Live = {
   week: Week;
   allTime: AllTime;
   films: LiveFilm[];
+  specials: Special[];
   coverage: { total: number; missed: number; partial: number };
 };
 
@@ -430,6 +446,24 @@ export function computeLive(state: State, history: History): Live {
     .sort((a, b) => a.weekendFrom.localeCompare(b.weekendFrom));
   const lastWeek = weeks[weeks.length - 1];
 
+  const specials = findSpecials(state, history, today).map(({ filmId, kind, screenings }): Special => {
+    const { title, originalTitle } = meta(filmId);
+    const read = screenings.filter((s) => s.at !== null);
+    return {
+      filmId,
+      // CineStar cuts titles at 40 characters ("Předpremiéra s deleg"); the
+      // other field usually carries the whole thing.
+      title: originalTitle?.startsWith(title) ? originalTitle : title,
+      kind,
+      admissions: read.reduce((sum, s) => sum + admissionsOf(s), 0),
+      capacity: read.reduce((sum, s) => sum + capacityOf(s), 0),
+      screenings: screenings.map((s) => {
+        const { film: _film, filmId: _id, ...rest } = describe(s, title);
+        return { ...rest, measuredAt: s.at };
+      }),
+    };
+  });
+
   const lastCompleteHour = todayRamp.length >= 2 ? todayRamp[todayRamp.length - 2].sold : 0;
 
   return {
@@ -498,6 +532,7 @@ export function computeLive(state: State, history: History): Live {
       archiveFrom: weeks[0]?.weekendFrom,
     },
     films: [...films.values()].sort((a, b) => b.week.admissions - a.week.admissions),
+    specials,
     coverage: recentCoverage(state, history, 7),
   };
 }

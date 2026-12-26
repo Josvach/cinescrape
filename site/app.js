@@ -24,7 +24,7 @@
  * the code's shape (dropping Postgres took it to 2.0.0), this one tracks what
  * the phone is looking at.
  */
-export const VERSION = "Alpha 0.0.14";
+export const VERSION = "Alpha 0.0.15";
 
 const CZ = "cs-CZ";
 const nf = new Intl.NumberFormat(CZ);
@@ -58,6 +58,12 @@ const hourLabel = (at) =>
   });
 const clockLabel = (iso) =>
   new Date(iso).toLocaleTimeString(CZ, { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Prague" });
+/** Weekday, date and time of an instant, all in Prague. */
+const whenLabel = (iso) =>
+  new Date(iso).toLocaleString(CZ, {
+    weekday: "short", day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit",
+    timeZone: "Europe/Prague",
+  });
 
 function relativeDay(iso) {
   const days = Math.floor((Date.now() - new Date(iso)) / 86400000);
@@ -679,6 +685,78 @@ function screeningTable(rows, showTime) {
       el("td", {}, s.capacity > 0 ? pct(s.admissions / s.capacity) : "—")))));
 }
 
+const SPECIAL_KINDS = { preview: "předpremiéra", special: "speciální projekce" };
+/** Films listed before the rest hides behind a button. */
+const SPECIALS_SHOWN = 6;
+/** Few enough halls to lay out without being asked. */
+const SPECIAL_OPEN_HALLS = 6;
+/** The slowest poll is twelve hours; past this a reading has gone stale. */
+const STALE_MS = 14 * 60 * 60 * 1000;
+
+// Kept outside the DOM: every refresh rebuilds the page, and a list that folds
+// itself up every five minutes would be maddening.
+const specialToggled = new Map();
+let specialsAll = false;
+
+/** "1 sál, 4 sály, 8 sálů". */
+const plural = (n, one, few, many) => `${num(n)} ${n === 1 ? one : n >= 2 && n <= 4 ? few : many}`;
+
+/** Every hall a preview plays in, each with its own fill. */
+function hallList(screenings) {
+  return el("div", { class: "halls" }, screenings.map((s) => {
+    const read = s.measuredAt != null && s.capacity > 0;
+    const fill = read ? s.admissions / s.capacity : 0;
+    const stale = read && new Date(s.startsAt) > Date.now() && Date.now() - new Date(s.measuredAt) > STALE_MS;
+    return el("div", { class: "hallrow" },
+      el("div", { class: "where" },
+        el("span", { class: "name" }, [s.cinema, s.hall].filter(Boolean).join(" · ")),
+        el("span", { class: "when" }, whenLabel(s.startsAt),
+          stale && ` · stav z ${dayLabel(s.measuredAt.slice(0, 10))}`)),
+      el("div", { class: "fill" },
+        el("b", {}, read ? pct(fill) : "—"),
+        el("span", {}, read ? `${num(s.admissions)}/${num(s.capacity)}` : "nezměřeno")),
+      el("span", { class: "sharebar" }, el("i", { style: `width:${Math.min(fill, 1) * 100}%` })));
+  }));
+}
+
+function specialSummary(sp) {
+  const halls = new Set(sp.screenings.map((s) => `${s.cinema}|${s.hall}`)).size;
+  const n = sp.screenings.length;
+  return [
+    plural(halls, "sál", "sály", "sálů"),
+    n !== halls && plural(n, "projekce", "projekce", "projekcí"),
+    sp.capacity > 0 && `${num(sp.admissions)} z ${num(sp.capacity)} míst`,
+  ].filter(Boolean).join(" · ");
+}
+
+function specialBlock(sp) {
+  const open = specialToggled.get(sp.filmId) ?? sp.screenings.length <= SPECIAL_OPEN_HALLS;
+  return el("details", {
+    class: "special", open: open ? "" : null,
+    ontoggle: (e) => specialToggled.set(sp.filmId, e.currentTarget.open),
+  },
+    el("summary", {},
+      el("span", { class: "body" },
+        el("span", { class: "name" }, sp.title),
+        el("span", { class: "meta" },
+          el("span", { class: "kind" }, SPECIAL_KINDS[sp.kind]), " · ", specialSummary(sp))),
+      el("b", {}, sp.capacity > 0 ? pct(sp.admissions / sp.capacity) : "—")),
+    hallList(sp.screenings));
+}
+
+function specialsCard(d) {
+  // A live.json from before this field existed is still a valid one.
+  const all = d.specials ?? [];
+  if (!all.length) return null;
+  const shown = specialsAll ? all : all.slice(0, SPECIALS_SHOWN);
+  return card("Předpremiéry a speciální projekce",
+    "Filmy, které se hrají jen v pár sálech. Každý sál zvlášť, od nejbližšího termínu.",
+    shown.map(specialBlock),
+    all.length > SPECIALS_SHOWN &&
+      el("button", { class: "linkish more", onclick: () => { specialsAll = !specialsAll; render(); } },
+        specialsAll ? "Zobrazit méně" : `Zobrazit všech ${num(all.length)}`));
+}
+
 function breakdown(title, rows) {
   if (!rows.length) return null;
   return el("div", {},
@@ -721,6 +799,8 @@ function todayScreen(d) {
         tile("Projekce", num(t.screenings), `${num(t.screeningsDone)} odehráno`),
         tile("Prodáno dnes", `+${num(t.soldToday)}`, t.soldLastHour > 0 ? `+${num(t.soldLastHour)} za hodinu` : "lístků"),
         tile("Tržby", czk(t.gross), "odhad"))),
+
+    specialsCard(d),
 
     t.ramp.length > 1 &&
       card("Prodej po hodinách", "Kolik lístků se dnes prodalo — na jakoukoli projekci, ne jen dnešní.",
@@ -872,6 +952,7 @@ function filmScreen(d, id, tab) {
       articlesSection(f));
   }
 
+  const special = d.specials?.find((x) => x.filmId === id);
   const top = f.todayScreenings.slice().sort((a, b) => b.admissions - a.admissions);
   // Only today's hours. `f.ramp` holds the film's whole measured history, and
   // the cumulative version of it lives on the Celkově tab.
@@ -895,6 +976,8 @@ function filmScreen(d, id, tab) {
         rampChart(todayRamp, "filmtodayramp", false)),
     f.todayScreenings.length > 0 &&
       card("Dnešní projekce", "Seřazeno podle naplnění.", screeningTable(top.slice(0, 20), true)),
+    special && card(special.kind === "preview" ? "Předpremiéry" : "Speciální projekce",
+      specialSummary(special), hallList(special.screenings)),
     articlesSection(f));
 }
 
