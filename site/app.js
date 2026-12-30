@@ -708,11 +708,11 @@ function hallList(screenings) {
     return el("div", { class: "hallrow" },
       el("div", { class: "where" },
         el("span", { class: "name" }, [s.cinema, s.hall].filter(Boolean).join(" · ")),
-        el("span", { class: "when" }, whenLabel(s.startsAt),
+        el("span", { class: "when" }, whenLabel(s.startsAt), s.note && ` · ${s.note}`,
           stale && ` · stav z ${dayLabel(s.measuredAt.slice(0, 10))}`)),
       el("div", { class: "fill" },
         el("b", {}, read ? pct(fill) : "—"),
-        el("span", {}, read ? `${num(s.admissions)}/${num(s.capacity)}` : "nezměřeno")),
+        el("span", {}, read ? `${num(s.admissions)}/${num(s.capacity)}` : s.unreadable ? "nejde zjistit" : "nezměřeno")),
       el("span", { class: "sharebar" }, el("i", { style: `width:${Math.min(fill, 1) * 100}%` })));
   }));
 }
@@ -747,8 +747,6 @@ function specialsCard(d) {
   const groups = (d.specials ?? []).filter((sp) => SPECIAL_KINDS[sp.kind] && FOLLOWED_TITLE.test(sp.title));
   if (!groups.length) return null;
   return card(groups[0].title, "Obsazenost každého sálu zvlášť, od nejbližšího termínu.",
-    groups.some((sp) => sp.kind === "preview") ? null :
-      el("p", { class: "empty" }, "Předpremiéry zatím ve sledovaných kinech nejsou v prodeji."),
     groups.map(specialBlock));
 }
 

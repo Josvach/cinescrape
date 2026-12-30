@@ -4,7 +4,6 @@ import { emptyHistory, emptyState, type Film, type State } from "@/store/types";
 
 import { computeLive } from "./compute";
 import { findSpecials } from "./specials";
-import { pragueDate } from "@/lib/time";
 
 const TODAY = "2026-12-26";
 
@@ -48,15 +47,14 @@ describe("findSpecials", () => {
 });
 
 describe("computeLive specials", () => {
-  it("reports each hall and does not count an unread one as empty", () => {
+  it("adds the hand-listed tour to the previews and does not count an unread hall", () => {
     const state = emptyState();
-    const day = pragueDate(new Date(Date.now() + 20 * 86_400_000));
-    add(state, { id: 1, title: "Pod Sněžkou" }, { [day]: 3 });
-    const unread = state.screenings[`cinestar:1-${day}-2`];
-    unread.sold = unread.total = unread.at = null;
-
-    const [special] = computeLive(state, emptyHistory()).specials;
-    expect(special).toMatchObject({ title: "Pod Sněžkou", admissions: 60, capacity: 200 });
-    expect(special.screenings.map((s) => s.measuredAt !== null)).toEqual([true, true, false]);
+    state.previews = {
+      "semily-2027-01-16": { sold: 44, total: 115, at: "2027-01-01T10:00:00.000Z", nextPollAt: null },
+    };
+    const [preview] = computeLive(state, emptyHistory()).specials;
+    expect(preview).toMatchObject({ title: "Pod Sněžkou", kind: "preview", admissions: 44, capacity: 115 });
+    const pec = preview.screenings.find((s) => s.cinema.startsWith("KlonDike"));
+    expect(pec).toMatchObject({ measuredAt: null, unreadable: true });
   });
 });

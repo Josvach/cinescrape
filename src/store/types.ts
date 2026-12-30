@@ -162,6 +162,8 @@ export type State = {
   screenings: Record<Key, Screening>;
   ramp: RampBucket[];
   nextFilmId: number;
+  /** Last reading of each hand-listed preview; see `ingest/previews.ts`. */
+  previews?: Record<string, { sold: number; total: number; at: string; nextPollAt: string | null }>;
 };
 
 export type HistoryDay = {
