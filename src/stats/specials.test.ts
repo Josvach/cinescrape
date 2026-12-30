@@ -1,60 +1,40 @@
 import { describe, expect, it } from "vitest";
 
-import { emptyHistory, emptyState, type Film, type State } from "@/store/types";
+import { emptyState, type Chain, type State } from "@/store/types";
 
-import { computeLive } from "./compute";
 import { findSpecials } from "./specials";
 
-const TODAY = "2026-12-26";
-
-function add(state: State, film: Partial<Film> & { id: number; title: string }, days: Record<string, number>) {
-  state.films.push({ matchKey: film.title, tightKey: film.title, originalTitle: null, ...film });
+function add(state: State, id: number, title: string, days: Record<string, number>, chain: Chain = "cinema_city") {
+  if (!state.films.some((f) => f.id === id)) {
+    state.films.push({ id, title, matchKey: title, tightKey: title, originalTitle: null });
+  }
   for (const [day, count] of Object.entries(days)) {
     for (let i = 0; i < count; i++) {
-      state.screenings[`cinestar:${film.id}-${day}-${i}`] = {
-        chain: "cinestar", filmId: film.id, hallKey: `cinestar:h${i}`,
-        startsAt: `${day}T18:00:00.000Z`, day, sold: 30, total: 100, at: `${TODAY}T10:00:00.000Z`,
+      state.screenings[`${chain}:${id}-${day}-${i}`] = {
+        chain, filmId: id, hallKey: `${chain}:h${i}`,
+        startsAt: `${day}T18:00:00.000Z`, day, sold: 30, total: 100, at: null,
         nextPollAt: null, formats: [], lang: null, soldOut: false, priceMin: null, priceMax: null,
       };
     }
   }
 }
 
-const find = (state: State) =>
-  findSpecials(state, TODAY).map((g) => [g.filmId, g.kind, g.screenings.length]);
+const find = (state: State, today = "2026-12-30") =>
+  findSpecials(state, today).map((g) => [g.day, g.screenings.length]);
 
 describe("findSpecials", () => {
-  it("lists only the followed film, previews apart from the regular run", () => {
+  it("lists only Pod Sněžkou at Cinema City on 28–31 January", () => {
     const state = emptyState();
-    add(state, { id: 1, title: "Josephine" }, { "2027-01-10": 2 });
-    add(state, { id: 2, title: "Pod Sněžkou" }, { "2027-01-08": 1, "2027-01-28": 13, "2027-01-29": 13 });
-    expect(find(state)).toEqual([[2, "preview", 1], [2, "release", 26]]);
+    add(state, 1, "Josephine", { "2027-01-28": 2 });
+    add(state, 2, "Pod Sněžkou", { "2027-01-16": 1, "2027-01-28": 13, "2027-01-31": 12, "2027-02-01": 5 });
+    add(state, 2, "Pod Sněžkou", { "2027-01-28": 4 }, "cinestar");
+    expect(find(state)).toEqual([["2027-01-28", 13], ["2027-01-31", 12]]);
   });
 
-  it("joins a delegation screening sold under its own title, even among concerts or after release", () => {
+  it("keeps the finished days through 1 February and is gone on the 2nd", () => {
     const state = emptyState();
-    add(state, { id: 1, title: "Pod Sněžkou - Předpremiéra s deleg", kind: "event" }, { "2027-01-16": 1 });
-    add(state, { id: 2, title: "Pod Sněžkou" }, { "2027-01-28": 3 });
-    add(state, { id: 3, title: "Pod Sněžkou: projekce s delegací" }, { "2027-01-29": 1 });
-    expect(find(state)).toEqual([[2, "preview", 2], [2, "release", 3]]);
-  });
-
-  it("drops days that are over", () => {
-    const state = emptyState();
-    add(state, { id: 1, title: "Pod Sněžkou" }, { "2026-12-22": 2, "2026-12-31": 1 });
-    expect(find(state)).toEqual([[1, "preview", 1]]);
-  });
-});
-
-describe("computeLive specials", () => {
-  it("adds the hand-listed tour to the previews and does not count an unread hall", () => {
-    const state = emptyState();
-    state.previews = {
-      "semily-2027-01-16": { sold: 44, total: 115, at: "2027-01-01T10:00:00.000Z", nextPollAt: null },
-    };
-    const [preview] = computeLive(state, emptyHistory()).specials;
-    expect(preview).toMatchObject({ title: "Pod Sněžkou", kind: "preview", admissions: 44, capacity: 115 });
-    const pec = preview.screenings.find((s) => s.cinema.startsWith("KlonDike"));
-    expect(pec).toMatchObject({ measuredAt: null, unreadable: true });
+    add(state, 2, "Pod Sněžkou", { "2027-01-28": 13 });
+    expect(find(state, "2027-02-01")).toEqual([["2027-01-28", 13]]);
+    expect(find(state, "2027-02-02")).toEqual([]);
   });
 });

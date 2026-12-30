@@ -16,11 +16,8 @@ GitHub Pages. Na telefonu se dá dát „Přidat na plochu" a chová se jako app
   k zítřku, takže pravá část grafu je předprodej, ne odhad
 - **Křivka nabíhání prodeje** ve stylu Social Blade
 - **Naplnění sálů**, nejplnější projekce, srovnání sítí, kin a formátů
-- **Pod Sněžkou sál po sále** — předpremiéry a projekce s delegací zvlášť, běžné
-  nasazení od 28. 1. 2027 zvlášť (`src/stats/specials.ts`). Zastávky mimo sítě
-  jsou ručně v `src/ingest/previews.ts`; obsazenost jde číst jen tam, kde kino
-  prodává přes DISdata (Semily). Enigoo a Oazis automatické dotazy odmítají,
-  KlonDike prodává přes GoOut
+- **Pod Sněžkou v Cinema City** — každá projekce 28.–31. 1. 2027 zvlášť, nahoře
+  na záložce Dnes. Po 1. 2. 2027 sekce sama zmizí (`src/stats/specials.ts`)
 - **Odhad tržeb**
 - **Recenze a články** ke každému filmu z českých médií
 - **Hodnocení ČSFD** v procentech, s odkazem na film

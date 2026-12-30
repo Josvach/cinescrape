@@ -19,8 +19,7 @@ import { allTimeRanking, latestTotals, runSeries, type AllTimeEntry } from "@/in
 import { CHAIN_LABELS } from "@/lib/format";
 import { pragueDate } from "@/lib/time";
 import { forecast, normalizeRun, originOf, type Forecast } from "./forecast";
-import { PREVIEW_STOPS } from "@/ingest/previews";
-import { findSpecials, type SpecialKind } from "./specials";
+import { findSpecials } from "./specials";
 import type {
   Article,
   ForecastSnapshot,
@@ -141,20 +140,18 @@ export type LiveFilm = {
   articles?: Article[];
 };
 
-/** The followed film's previews or its regular run, with every hall it plays in. */
+/** One day of the followed film, with every hall it plays in. */
 export type Special = {
   filmId: number;
   title: string;
-  kind: SpecialKind;
+  /** `YYYY-MM-DD` */
+  day: string;
   /** Over the measured halls only, so an unread one does not dilute the fill. */
   admissions: number;
   capacity: number;
   screenings: (Omit<Screening, "film" | "filmId"> & {
     /** ISO instant of the reading; null when the hall was never read. */
     measuredAt: string | null;
-    note?: string;
-    /** The seller does not let occupancy be read, so it never will be. */
-    unreadable?: boolean;
   })[];
 };
 
@@ -450,37 +447,20 @@ export function computeLive(state: State, history: History): Live {
     .sort((a, b) => a.weekendFrom.localeCompare(b.weekendFrom));
   const lastWeek = weeks[weeks.length - 1];
 
-  const groups = findSpecials(state, today);
-  const tour = PREVIEW_STOPS.map((stop): Special["screenings"][number] => {
-    const reading = state.previews?.[stop.id];
+  const specials = findSpecials(state, today).map(({ filmId, day, screenings }): Special => {
+    const { title } = meta(filmId);
+    const read = screenings.filter((s) => s.at !== null);
     return {
-      cinema: stop.cinema,
-      hall: stop.hall,
-      startsAt: stop.startsAt,
-      admissions: reading?.sold ?? 0,
-      capacity: reading?.total ?? 0,
-      measuredAt: reading?.at ?? null,
-      note: stop.note,
-      ...(stop.disdataId ? {} : { unreadable: true }),
+      filmId,
+      title,
+      day,
+      admissions: read.reduce((sum, s) => sum + admissionsOf(s), 0),
+      capacity: read.reduce((sum, s) => sum + capacityOf(s), 0),
+      screenings: screenings.map((s) => {
+        const { film: _film, filmId: _id, ...rest } = describe(s, title);
+        return { ...rest, measuredAt: s.at };
+      }),
     };
-  });
-  const specials = (["preview", "release"] as const).flatMap((kind): Special[] => {
-    const group = groups.find((g) => g.kind === kind);
-    const rows: Special["screenings"] = (group?.screenings ?? []).map((s) => {
-      const { film: _film, filmId: _id, ...rest } = describe(s, "");
-      return { ...rest, measuredAt: s.at };
-    });
-    if (kind === "preview") rows.push(...tour);
-    if (!rows.length) return [];
-    rows.sort((a, b) => a.startsAt.localeCompare(b.startsAt));
-    return [{
-      filmId: groups[0]?.filmId ?? 0,
-      title: groups[0] ? meta(groups[0].filmId).title : "Pod Sněžkou",
-      kind,
-      admissions: rows.reduce((sum, s) => sum + s.admissions, 0),
-      capacity: rows.reduce((sum, s) => sum + s.capacity, 0),
-      screenings: rows,
-    }];
   });
 
   const lastCompleteHour = todayRamp.length >= 2 ? todayRamp[todayRamp.length - 2].sold : 0;

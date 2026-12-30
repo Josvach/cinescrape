@@ -20,7 +20,6 @@ import { ingestCinemaCity } from "@/ingest/cinemacity";
 import { refreshFilmContext } from "@/ingest/context";
 import { discoverCineStarSchedule, pollCineStarHalls } from "@/ingest/cinestar";
 import { ingestGoldenApple } from "@/ingest/goldenapple";
-import { pollPreviews } from "@/ingest/previews";
 import { settleScreenings } from "@/ingest/settle";
 import { ingestUfd, isAwaitingReport, relinkUfd } from "@/ingest/ufd";
 import { computeLive, recordForecasts } from "@/stats/compute";
@@ -195,10 +194,6 @@ async function once(withDiscovery: boolean) {
   } catch (err) {
     errors.push(`goldenapple: ${String(err)}`);
   }
-
-  const previews = await pollPreviews(state, { deadline: startedAt + budgetMs * 1.1 });
-  report.previews = { ...previews, errors: previews.errors.length };
-  errors.push(...previews.errors);
 
   report.settle = settleScreenings(state, history);
 
