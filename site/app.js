@@ -24,7 +24,7 @@
  * the code's shape (dropping Postgres took it to 2.0.0), this one tracks what
  * the phone is looking at.
  */
-export const VERSION = "Alpha 0.0.15";
+export const VERSION = "Alpha 0.0.16";
 
 const CZ = "cs-CZ";
 const nf = new Intl.NumberFormat(CZ);
@@ -685,9 +685,8 @@ function screeningTable(rows, showTime) {
       el("td", {}, s.capacity > 0 ? pct(s.admissions / s.capacity) : "—")))));
 }
 
-const SPECIAL_KINDS = { preview: "předpremiéra", special: "speciální projekce" };
-/** Films listed before the rest hides behind a button. */
-const SPECIALS_SHOWN = 6;
+const FOLLOWED_TITLE = /pod sněžkou/i;
+const SPECIAL_KINDS = { preview: "Předpremiéry a projekce s delegací", release: "Běžné nasazení" };
 /** Few enough halls to lay out without being asked. */
 const SPECIAL_OPEN_HALLS = 6;
 /** The slowest poll is twelve hours; past this a reading has gone stale. */
@@ -696,7 +695,6 @@ const STALE_MS = 14 * 60 * 60 * 1000;
 // Kept outside the DOM: every refresh rebuilds the page, and a list that folds
 // itself up every five minutes would be maddening.
 const specialToggled = new Map();
-let specialsAll = false;
 
 /** "1 sál, 4 sály, 8 sálů". */
 const plural = (n, one, few, many) => `${num(n)} ${n === 1 ? one : n >= 2 && n <= 4 ? few : many}`;
@@ -730,31 +728,28 @@ function specialSummary(sp) {
 }
 
 function specialBlock(sp) {
-  const open = specialToggled.get(sp.filmId) ?? sp.screenings.length <= SPECIAL_OPEN_HALLS;
+  const open = specialToggled.get(sp.kind) ??
+    (sp.kind === "preview" || sp.screenings.length <= SPECIAL_OPEN_HALLS);
   return el("details", {
     class: "special", open: open ? "" : null,
-    ontoggle: (e) => specialToggled.set(sp.filmId, e.currentTarget.open),
+    ontoggle: (e) => specialToggled.set(sp.kind, e.currentTarget.open),
   },
     el("summary", {},
       el("span", { class: "body" },
-        el("span", { class: "name" }, sp.title),
-        el("span", { class: "meta" },
-          el("span", { class: "kind" }, SPECIAL_KINDS[sp.kind]), " · ", specialSummary(sp))),
+        el("span", { class: "name" }, SPECIAL_KINDS[sp.kind]),
+        el("span", { class: "meta" }, specialSummary(sp))),
       el("b", {}, sp.capacity > 0 ? pct(sp.admissions / sp.capacity) : "—")),
     hallList(sp.screenings));
 }
 
 function specialsCard(d) {
-  // A live.json from before this field existed is still a valid one.
-  const all = d.specials ?? [];
-  if (!all.length) return null;
-  const shown = specialsAll ? all : all.slice(0, SPECIALS_SHOWN);
-  return card("Předpremiéry a speciální projekce",
-    "Filmy, které se hrají jen v pár sálech. Každý sál zvlášť, od nejbližšího termínu.",
-    shown.map(specialBlock),
-    all.length > SPECIALS_SHOWN &&
-      el("button", { class: "linkish more", onclick: () => { specialsAll = !specialsAll; render(); } },
-        specialsAll ? "Zobrazit méně" : `Zobrazit všech ${num(all.length)}`));
+  // Data published by an older build carries other films under other kinds.
+  const groups = (d.specials ?? []).filter((sp) => SPECIAL_KINDS[sp.kind] && FOLLOWED_TITLE.test(sp.title));
+  if (!groups.length) return null;
+  return card(groups[0].title, "Obsazenost každého sálu zvlášť, od nejbližšího termínu.",
+    groups.some((sp) => sp.kind === "preview") ? null :
+      el("p", { class: "empty" }, "Předpremiéry zatím ve sledovaných kinech nejsou v prodeji."),
+    groups.map(specialBlock));
 }
 
 function breakdown(title, rows) {
@@ -952,7 +947,7 @@ function filmScreen(d, id, tab) {
       articlesSection(f));
   }
 
-  const special = d.specials?.find((x) => x.filmId === id);
+  const specials = (d.specials ?? []).filter((x) => x.filmId === id && SPECIAL_KINDS[x.kind]);
   const top = f.todayScreenings.slice().sort((a, b) => b.admissions - a.admissions);
   // Only today's hours. `f.ramp` holds the film's whole measured history, and
   // the cumulative version of it lives on the Celkově tab.
@@ -976,8 +971,7 @@ function filmScreen(d, id, tab) {
         rampChart(todayRamp, "filmtodayramp", false)),
     f.todayScreenings.length > 0 &&
       card("Dnešní projekce", "Seřazeno podle naplnění.", screeningTable(top.slice(0, 20), true)),
-    special && card(special.kind === "preview" ? "Předpremiéry" : "Speciální projekce",
-      specialSummary(special), hallList(special.screenings)),
+    specials.map((sp) => card(SPECIAL_KINDS[sp.kind], specialSummary(sp), hallList(sp.screenings))),
     articlesSection(f));
 }
 

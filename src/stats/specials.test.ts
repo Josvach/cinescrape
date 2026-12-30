@@ -21,53 +21,29 @@ function add(state: State, film: Partial<Film> & { id: number; title: string }, 
   }
 }
 
-const find = (state: State, history = emptyHistory()) =>
-  findSpecials(state, history, TODAY).map((g) => [g.filmId, g.kind, g.screenings.length]);
+const find = (state: State) =>
+  findSpecials(state, TODAY).map((g) => [g.filmId, g.kind, g.screenings.length]);
 
 describe("findSpecials", () => {
-  it("lists a film booked into a few halls, however far ahead", () => {
+  it("lists only the followed film, previews apart from the regular run", () => {
     const state = emptyState();
-    add(state, { id: 1, title: "Josephine" }, { "2027-02-03": 4 });
-    expect(find(state)).toEqual([[1, "special", 4]]);
+    add(state, { id: 1, title: "Josephine" }, { "2027-01-10": 2 });
+    add(state, { id: 2, title: "Pod Sněžkou" }, { "2027-01-08": 1, "2027-01-28": 13, "2027-01-29": 13 });
+    expect(find(state)).toEqual([[2, "preview", 1], [2, "release", 26]]);
   });
 
-  it("takes only the previews of a film that then opens wide", () => {
+  it("joins a delegation screening sold under its own title, even among concerts or after release", () => {
     const state = emptyState();
-    add(state, { id: 1, title: "Velký film" }, { "2026-12-29": 4, "2027-01-07": 60, "2027-01-08": 60 });
-    expect(find(state)).toEqual([[1, "preview", 4]]);
-  });
-
-  it("does not mistake a quiet day of a film already playing for a preview", () => {
-    const state = emptyState();
-    add(state, { id: 1, title: "Duna" }, { "2026-12-27": 4, "2026-12-28": 60 });
-    const history = emptyHistory();
-    history.days["2026-12-14"] = {
-      films: { "1": { sold: 1, capacity: 1, screenings: 200, gross: 1 } },
-      coverage: { total: 200, final: 200, partial: 0, missed: 0 },
-    };
-    expect(find(state, history)).toEqual([]);
-  });
-
-  it("leaves out an ordinary release, a one-hall run and the tail of a run", () => {
-    const state = emptyState();
-    add(state, { id: 1, title: "Premiéra" }, { "2026-12-31": 40 });
-    add(state, { id: 2, title: "Malý film" }, { "2026-12-27": 1, "2026-12-28": 1, "2026-12-29": 1, "2026-12-30": 1 });
-    add(state, { id: 3, title: "Dobíhá" }, { "2026-12-20": 30, "2026-12-27": 1 });
-    expect(find(state)).toEqual([]);
-  });
-
-  it("keeps a delegation preview the chain files among concerts, but not the concerts", () => {
-    const state = emptyState();
-    add(state, { id: 1, title: "Expedice - Předpremiéra s deleg", kind: "event" }, { "2027-01-06": 2 });
-    add(state, { id: 2, title: "Koncert", kind: "event" }, { "2027-01-06": 2 });
-    add(state, { id: 3, title: "Královská opera: Tosca" }, { "2027-01-06": 2 });
-    expect(find(state)).toEqual([[1, "preview", 2]]);
+    add(state, { id: 1, title: "Pod Sněžkou - Předpremiéra s deleg", kind: "event" }, { "2027-01-16": 1 });
+    add(state, { id: 2, title: "Pod Sněžkou" }, { "2027-01-28": 3 });
+    add(state, { id: 3, title: "Pod Sněžkou: projekce s delegací" }, { "2027-01-29": 1 });
+    expect(find(state)).toEqual([[2, "preview", 2], [2, "release", 3]]);
   });
 
   it("drops days that are over", () => {
     const state = emptyState();
-    add(state, { id: 1, title: "Josephine" }, { "2026-12-22": 2, "2026-12-28": 2 });
-    expect(find(state)).toEqual([[1, "special", 2]]);
+    add(state, { id: 1, title: "Pod Sněžkou" }, { "2026-12-22": 2, "2026-12-31": 1 });
+    expect(find(state)).toEqual([[1, "preview", 1]]);
   });
 });
 
@@ -75,12 +51,12 @@ describe("computeLive specials", () => {
   it("reports each hall and does not count an unread one as empty", () => {
     const state = emptyState();
     const day = pragueDate(new Date(Date.now() + 20 * 86_400_000));
-    add(state, { id: 1, title: "Josephine" }, { [day]: 3 });
+    add(state, { id: 1, title: "Pod Sněžkou" }, { [day]: 3 });
     const unread = state.screenings[`cinestar:1-${day}-2`];
     unread.sold = unread.total = unread.at = null;
 
     const [special] = computeLive(state, emptyHistory()).specials;
-    expect(special).toMatchObject({ title: "Josephine", admissions: 60, capacity: 200 });
+    expect(special).toMatchObject({ title: "Pod Sněžkou", admissions: 60, capacity: 200 });
     expect(special.screenings.map((s) => s.measuredAt !== null)).toEqual([true, true, false]);
   });
 });

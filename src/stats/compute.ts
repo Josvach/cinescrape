@@ -140,7 +140,7 @@ export type LiveFilm = {
   articles?: Article[];
 };
 
-/** A preview or one-off, with every hall it plays in. */
+/** The followed film's previews or its regular run, with every hall it plays in. */
 export type Special = {
   filmId: number;
   title: string;
@@ -446,14 +446,12 @@ export function computeLive(state: State, history: History): Live {
     .sort((a, b) => a.weekendFrom.localeCompare(b.weekendFrom));
   const lastWeek = weeks[weeks.length - 1];
 
-  const specials = findSpecials(state, history, today).map(({ filmId, kind, screenings }): Special => {
-    const { title, originalTitle } = meta(filmId);
+  const specials = findSpecials(state, today).map(({ filmId, kind, screenings }): Special => {
+    const { title } = meta(filmId);
     const read = screenings.filter((s) => s.at !== null);
     return {
       filmId,
-      // CineStar cuts titles at 40 characters ("Předpremiéra s deleg"); the
-      // other field usually carries the whole thing.
-      title: originalTitle?.startsWith(title) ? originalTitle : title,
+      title,
       kind,
       admissions: read.reduce((sum, s) => sum + admissionsOf(s), 0),
       capacity: read.reduce((sum, s) => sum + capacityOf(s), 0),
